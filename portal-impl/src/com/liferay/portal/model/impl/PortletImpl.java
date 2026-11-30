@@ -1944,8 +1944,16 @@ public class PortletImpl extends PortletBaseImpl {
 
 			ServletContext servletContext = portletApp.getServletContext();
 
-			_timestamp = ServletContextUtil.getLastModified(
-				servletContext, StringPool.SLASH, true);
+			// One walk per portlet app: every walk enumerates the whole bundle
+			// under the ZipBundleFile monitor, so concurrent first renders of
+			// the app's portlets (clones included) would each walk it and
+			// convoy. Callers after the first get the cached servlet context
+			// attribute.
+
+			synchronized (portletApp) {
+				_timestamp = ServletContextUtil.getLastModified(
+					servletContext, StringPool.SLASH, true);
+			}
 		}
 
 		return _timestamp;

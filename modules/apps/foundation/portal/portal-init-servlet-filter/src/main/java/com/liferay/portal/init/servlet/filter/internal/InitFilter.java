@@ -54,22 +54,40 @@ public class InitFilter extends BasePortalFilter {
 
 		_countDownLatch.await();
 
-		synchronized (this) {
-			try {
-				processFilter(
-					InitFilter.class.getName(), request, response, filterChain);
-			}
-			finally {
-				if (_serviceRegistration != null) {
-					_serviceRegistration.unregister();
+		// The first request after startup runs alone. Requests queued behind
+		// it must not each take the monitor for their whole chain as well:
+		// under load hundreds of them arrive before the filter is
+		// unregistered, and running them one at a time stalls the portal.
 
-					_serviceRegistration = null;
+		if (!_initialized) {
+			synchronized (this) {
+				if (!_initialized) {
+					try {
+						processFilter(
+							InitFilter.class.getName(), request, response,
+							filterChain);
+					}
+					finally {
+						_initialized = true;
+
+						if (_serviceRegistration != null) {
+							_serviceRegistration.unregister();
+
+							_serviceRegistration = null;
+						}
+					}
+
+					return;
 				}
 			}
 		}
+
+		processFilter(
+			InitFilter.class.getName(), request, response, filterChain);
 	}
 
 	private final CountDownLatch _countDownLatch = new CountDownLatch(1);
+	private volatile boolean _initialized;
 	private ServiceRegistration<Filter> _serviceRegistration;
 
 }
